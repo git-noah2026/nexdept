@@ -1,0 +1,12 @@
+{
+  "name": "NEXDEPT by Andrerer",
+  "short_name": "NEXDEPT",
+  "description": "Schuldenübersicht – wem du etwas schuldest und wer dir etwas schuldet",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2a0606",
+  "theme_color": "#450a0a",
+  "lang": "de",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

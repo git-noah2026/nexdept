@@ -1,0 +1,18 @@
+{
+  "name": "nexdept",
+  "version": "1.0.0",
+  "description": "NEXDEPT – Schuldenübersicht by Andrerer (Supabase + Cloudflare)",
+  "author": "Andrerer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8791",
+    "deploy": "wrangler deploy",
+    "migrate": "node scripts/migrate.mjs",
+    "vendor": "node -e \"require('fs').copyFileSync('node_modules/@supabase/supabase-js/dist/umd/supabase.js','public/vendor/supabase.js')\""
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.119.0",
+    "wrangler": "^4.164.0"
+  }
+}
