@@ -1,12 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  // Cloudflare liefert nur die Oberfläche aus (statische Dateien in public/).
+  // Cloudflare liefert die Oberfläche aus (statische Dateien in public/).
   // Anmeldung, Datenbank und Live-Sync laufen über Supabase (dasselbe Projekt wie NEXCOUNT).
   "name": "nexdept",
   "compatibility_date": "2025-09-01",
+  // Kleiner Worker davor: leitet nexdebt.andrerer.org auf nexdept.andrerer.org weiter (src/worker.js)
+  "main": "src/worker.js",
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
   },
-  // Eigene Domain – wird beim ersten Deploy automatisch angelegt (Zone andrerer.org muss im selben Cloudflare-Konto liegen)
-  "routes": [{ "pattern": "nexdept.andrerer.org", "custom_domain": true }]
+  // Eigene Domains – werden beim Deploy automatisch angelegt (Zone andrerer.org muss im selben Cloudflare-Konto liegen)
+  "routes": [
+    { "pattern": "nexdept.andrerer.org", "custom_domain": true },
+    { "pattern": "nexdebt.andrerer.org", "custom_domain": true }
+  ]
 }

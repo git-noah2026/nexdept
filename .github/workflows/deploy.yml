@@ -29,6 +29,7 @@ jobs:
           node --check public/app.js
           node --check public/sw.js
           node --check public/config.js
+          node --check src/worker.js
 
       - name: Zugangsdaten prüfen
         if: env.HAS_TOKEN != 'true'
