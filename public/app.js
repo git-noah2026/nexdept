@@ -42,6 +42,34 @@
   const centsInput = (c) => (c ? (c / 100).toFixed(2).replace('.', ',') : '');
   const MAX_CENTS = 100000000 * 100; // 100 Mio. €
 
+  // ---------------------------------------------------------------- Zahlungsart & Stückelung
+  // method: 'cash' (bar) | 'digital' | 'other' (divers); intern zusätzlich 'offset' (verrechnet)
+  const METHOD = {
+    cash: { l: 'Bar', ic: 'cash' },
+    digital: { l: 'Digital', ic: 'card' },
+    other: { l: 'Divers', ic: 'dots' },
+  };
+  const methodLabel = (m) => (m === 'offset' ? 'Verrechnet' : METHOD[m]?.l || '');
+  // Euro-Scheine und -Münzen in Cent; Stückelung = { "5000": 2, "200": 1 } (Cent → Anzahl)
+  const DENOMS = [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
+  const denomLabel = (c) => (c >= 100 ? `${c / 100} €` : `${c} ct`);
+  const cashTotal = (cash) => Object.entries(cash || {}).reduce((a, [c, n]) => a + Number(c) * (Number(n) || 0), 0);
+  const cashText = (cash) => DENOMS.filter((c) => cash?.[c] > 0).map((c) => `${cash[c]} × ${denomLabel(c)}`).join(', ');
+  const methodText = (x) => [methodLabel(x.method), x.detail, x.method === 'cash' ? cashText(x.cash) : ''].filter(Boolean).join(' · ');
+
+  // ---------------------------------------------------------------- Kontodaten
+  const cleanIban = (s) => String(s || '').replace(/\s+/g, '').toUpperCase();
+  const fmtIban = (s) => cleanIban(s).replace(/(.{4})/g, '$1 ').trim();
+  function ibanValid(s) {
+    s = cleanIban(s);
+    if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(s)) return false;
+    let m = 0;
+    for (const ch of (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55))) m = (m * 10 + Number(ch)) % 97;
+    return m === 1;
+  }
+  const accountEmpty = (a) => !a || !(a.holder || a.iban || a.bic || a.bank);
+  const accountText = (a, name, extra = []) => [`Kontoinhaber:in: ${a.holder || name}`, a.iban && `IBAN: ${fmtIban(a.iban)}`, a.bic && `BIC: ${a.bic}`, a.bank && `Bank: ${a.bank}`, ...extra].filter(Boolean).join('\n');
+
   // =============================================================== Icons
   const ICONS = {
     home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
@@ -65,6 +93,11 @@
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
     download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
     undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
+    cash: '<rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+    card: '<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>',
+    dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    bank: '<path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7"/><path d="m12 2 9 5H3z"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
     calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
@@ -301,6 +334,99 @@
   const empty = (ic, title, text, action = '') =>
     `<div class="empty"><div class="ic">${icon(ic)}</div><b>${esc(title)}</b><p>${text}</p>${action}</div>`;
   const pageHead = (title, sub = '', actions = '') => `<div class="page-head"><div class="titles"><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${actions ? `<div class="actions">${actions}</div>` : ''}</div>`;
+  const copyText = async (t, msg = 'Kopiert.') => {
+    try { await navigator.clipboard.writeText(t); toast(msg); } catch { window.prompt('Zum Kopieren:', t); }
+  };
+
+  // ---------------------------------------------------------------- Formular-Bausteine: Zahlungsart & Stückelung
+  const methodSeg = (val, label = 'Wie?') => `<div class="field"><span>${label}</span><div class="seg" role="radiogroup" aria-label="${esc(label)}">${Object.entries(METHOD).map(([k, m]) =>
+    `<input type="radio" name="method" id="m-${k}" value="${k}"${val === k ? ' checked' : ''}><label for="m-${k}">${icon(m.ic)} ${m.l}</label>`).join('')}</div></div>`;
+
+  const cashWidget = (cash = {}) => `<div class="cash">
+      <div class="cash-head"><b>Stückelung</b><small>optional – Anzahl je Schein / Münze</small></div>
+      <div class="cash-grid">${DENOMS.map((c) => `<label class="${c >= 500 ? 'note' : 'coin'}"><span>${denomLabel(c)}</span><input type="number" name="c_${c}" min="0" step="1" inputmode="numeric" value="${cash[c] || ''}" placeholder="0" aria-label="Anzahl ${denomLabel(c)}"></label>`).join('')}</div>
+      <div class="cash-sum">Summe: <b data-cash-sum>${money(cashTotal(cash))}</b></div>
+    </div>`;
+
+  const methodFields = (method = '', cash = {}, detail = '') => `
+    <div data-show="cash"${method === 'cash' ? '' : ' hidden'}>${cashWidget(cash || {})}</div>
+    <div data-show="digital"${method === 'digital' ? '' : ' hidden'}>${inp('detail_digital', 'Wie genau?', method === 'digital' ? detail : '', 'maxlength="120" placeholder="z. B. Überweisung, PayPal, Revolut (optional)"')}</div>
+    <div data-show="other"${method === 'other' ? '' : ' hidden'}>${inp('detail_other', 'Beschreibung', method === 'other' ? detail : '', 'maxlength="200" placeholder="z. B. teils bar, teils Gutschein (optional)"')}</div>`;
+
+  const cashCounts = (form, strict = false) => {
+    const o = {};
+    for (const c of DENOMS) {
+      const raw = String(form.elements[`c_${c}`]?.value ?? '').trim();
+      if (!raw) continue;
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 0 || n > 100000) { if (strict) throw new Error(`Ungültige Anzahl bei ${denomLabel(c)}.`); continue; }
+      if (n) o[c] = n;
+    }
+    return o;
+  };
+
+  // Zeigt je nach Zahlungsart die passenden Felder; die Stückelung füllt den Betrag automatisch aus.
+  function bindMethod(form) {
+    const sync = () => {
+      const m = form.elements.method?.value || '';
+      $$('[data-show]', form).forEach((el) => { el.hidden = el.dataset.show !== m; });
+    };
+    form.addEventListener('change', (e) => { if (e.target.name === 'method') sync(); });
+    form.addEventListener('input', (e) => {
+      if (!/^c_\d+$/.test(e.target.name)) return;
+      const t = cashTotal(cashCounts(form));
+      $('[data-cash-sum]', form).textContent = money(t);
+      if (t > 0) form.elements.amount.value = centsInput(t);
+    });
+  }
+
+  // Liest Zahlungsart, Stückelung und Detail – die Stückelung muss genau den Betrag ergeben.
+  function readMethod(form, v, amount) {
+    const method = METHOD[v.method] ? v.method : '';
+    const out = { method, cash: null, detail: '' };
+    if (method === 'cash') {
+      const cash = cashCounts(form, true);
+      const t = cashTotal(cash);
+      if (t && t !== amount) throw new Error(`Die Stückelung ergibt ${money(t)}, der Betrag ist aber ${money(amount)}.`);
+      out.cash = t ? cash : null;
+    }
+    if (method === 'digital') out.detail = v.detail_digital || '';
+    if (method === 'other') out.detail = v.detail_other || '';
+    return out;
+  }
+
+  // ---------------------------------------------------------------- Kontodaten speichern (Sammlung settings)
+  // Je Person ein Dokument „acct_…“ (ID aus dem Namen berechnet), eigene Kontodaten unter „myaccount“.
+  const hash32 = (s, h) => { for (const ch of s) { h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0; } return h.toString(16).padStart(8, '0'); };
+  const accountId = (key) => `acct_${hash32(key, 2166136261)}${hash32(key, 33554467)}`;
+  const accountOf = (key) => (key ? get('settings', accountId(key)) : undefined);
+  const myAccount = () => get('settings', 'myaccount') || {};
+
+  const accountFields = (a = {}) => `${inp('acc_holder', 'Kontoinhaber:in', a.holder, 'maxlength="80" autocomplete="off" placeholder="Name wie auf dem Konto"')}
+    ${inp('acc_iban', 'IBAN', a.iban ? fmtIban(a.iban) : '', 'maxlength="42" autocomplete="off" spellcheck="false" placeholder="AT12 3456 7890 1234 5678" class="mono"')}
+    <div class="cols">${inp('acc_bic', 'BIC', a.bic, 'maxlength="11" autocomplete="off" spellcheck="false" placeholder="optional" class="mono"')}${inp('acc_bank', 'Bank', a.bank, 'maxlength="80" placeholder="optional"')}</div>`;
+
+  function readAccount(v) {
+    const a = {
+      holder: String(v.acc_holder || '').slice(0, 80),
+      iban: cleanIban(v.acc_iban),
+      bic: String(v.acc_bic || '').replace(/\s+/g, '').toUpperCase(),
+      bank: String(v.acc_bank || '').slice(0, 80),
+    };
+    if (a.iban && !ibanValid(a.iban)) throw new Error('Die IBAN ist ungültig – bitte prüfen (die Prüfziffer stimmt nicht).');
+    if (a.bic && !/^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(a.bic)) throw new Error('Der BIC ist ungültig (8 oder 11 Zeichen, z. B. BKAUATWW).');
+    return a;
+  }
+
+  async function saveAccount(key, name, a) {
+    const prev = accountOf(key);
+    if (prev && accountEmpty(a)) { await remove('settings', prev.id); return; }
+    if (accountEmpty(a)) return;
+    if (prev && ['holder', 'iban', 'bic', 'bank'].every((k) => (prev[k] || '') === (a[k] || '')) && prev.name === name) return;
+    await save('settings', { ...(prev || {}), id: accountId(key), kind: 'account', key, name, ...a });
+  }
+
+  const accountBlock = (a) => `<dl class="kv">${a.holder ? `<dt>Inhaber:in</dt><dd>${esc(a.holder)}</dd>` : ''}${a.iban ? `<dt>IBAN</dt><dd class="mono">${esc(fmtIban(a.iban))}</dd>` : ''}${a.bic ? `<dt>BIC</dt><dd class="mono">${esc(a.bic)}</dd>` : ''}${a.bank ? `<dt>Bank</dt><dd>${esc(a.bank)}</dd>` : ''}</dl>`;
 
   // =============================================================== Rendern
   let renderQueued = false;
@@ -442,7 +568,7 @@
     const r = restOf(d);
     const paid = paidOf(d);
     const pct = d.amount ? Math.min(100, Math.round((paid / d.amount) * 100)) : 0;
-    const what = [d.title, fmtDate(d.date)].filter(Boolean).join(' · ');
+    const what = [d.title, methodLabel(d.method), fmtDate(d.date)].filter(Boolean).join(' · ');
     const badges = [
       showDir ? `<span class="badge ${d.dir}">${DIR[d.dir].short}</span>` : '',
       dueBadge(d),
@@ -562,8 +688,30 @@
         ${debtColumn('owe', open.filter((d) => d.dir === 'owe').sort(openOrder), { person: p.name })}
         ${debtColumn('owed', open.filter((d) => d.dir === 'owed').sort(openOrder), { person: p.name })}
       </div>
+      ${accountCard(key, p.name)}
       ${done.length ? `<section class="card" style="margin-top:16px"><div class="card-head"><h2>Erledigt mit ${esc(p.name)}</h2><small class="muted">${done.length}</small></div>
         <div class="debts">${done.map((d) => debtRow(d, { showDir: true })).join('')}</div></section>` : ''}`;
+  }
+
+  function accountCard(key, name) {
+    const a = accountOf(key) || {};
+    const has = !accountEmpty(a);
+    const actions = `${has && a.iban ? `<button class="btn sm" data-act="copy" data-text="${esc(accountText(a, name))}">${icon('copy')} Kopieren</button>` : ''}
+      <button class="btn sm" data-act="acct-edit" data-key="${esc(key)}" data-name="${esc(name)}">${icon(has ? 'edit' : 'plus')} ${has ? 'Bearbeiten' : 'Eintragen'}</button>`;
+    return `<section class="card" style="margin-top:16px"><div class="card-head"><h2>${icon('bank')} Kontodaten von ${esc(name)}</h2>${actions}</div>
+      <div class="card-body">${has ? accountBlock(a) : '<p class="muted" style="margin:0">Noch keine Kontodaten hinterlegt – z. B. die IBAN, um Geld zu überweisen.</p>'}</div></section>`;
+  }
+
+  function accountForm(key, name) {
+    modal({
+      title: `Kontodaten von ${name}`,
+      size: 'sm',
+      body: `<div class="form">${accountFields(accountOf(key) || {})}<small class="muted">Alle Felder leeren, um die Kontodaten zu löschen.</small></div>`,
+      onSubmit: async (form) => {
+        await saveAccount(key, name, readAccount(formData(form)));
+        toast('Kontodaten gespeichert.');
+      },
+    });
   }
 
   // ---------------------------------------------------------------- Erledigt
@@ -592,6 +740,9 @@
           <form class="form" data-form="email">${inp('email', 'E-Mail', S.session.user.email, 'type="email" required')}<small class="muted">Du bekommst einen Bestätigungslink an die neue Adresse.</small><div><button class="btn">Ändern</button></div></form></div></div>
         <div class="card"><div class="card-head"><h2>Passwort</h2></div><div class="card-body">
           <form class="form" data-form="password">${inp('current', 'Aktuelles Passwort', '', 'type="password" autocomplete="current-password" required')}${inp('password', 'Neues Passwort', '', 'type="password" autocomplete="new-password" minlength="8" required', 'Mindestens 8 Zeichen.')}<div><button class="btn">Passwort ändern</button></div></form></div></div>
+        <div class="card"><div class="card-head"><h2>Meine Kontodaten</h2></div><div class="card-body">
+          <form class="form" data-form="myaccount"><small class="muted">Damit dir Leute Geld zurücküberweisen können – in der Detailansicht mit einem Klick kopierbar.</small>
+          ${accountFields(myAccount())}<div><button class="btn primary">Speichern</button></div></form></div></div>
         <div class="card"><div class="card-head"><h2>Daten</h2></div><div class="card-body">
           <p class="muted">Alle Einträge mit Zahlungen als CSV-Datei (für Excel).</p>
           <div class="row wrap"><button class="btn" data-act="csv">${icon('download')} CSV exportieren</button><button class="btn" data-act="logout-all">Auf allen Geräten abmelden</button></div></div></div>
@@ -607,6 +758,7 @@
     const d = existing || { dir: preset.dir || '', person: preset.person || '', date: today(), payments: [] };
     const paid = paidOf(d);
     const hasMore = !!(existing && (existing.due || existing.note || existing.date !== today()));
+    const acc = accountOf(personKey(d.person)) || {};
     const radio = (v, l) => `<input type="radio" name="dir" id="dir-${v}" value="${v}"${d.dir === v ? ' checked' : ''}><label for="dir-${v}">${icon(DIR[v].ic)} ${l}</label>`;
     modal({
       title: existing ? 'Eintrag bearbeiten' : 'Neue Schuld',
@@ -616,17 +768,39 @@
         <label class="field"><span data-who>${d.dir ? DIR[d.dir].who : 'Wer?'}</span><input name="person" value="${esc(d.person)}" list="nd-people" required maxlength="80" autocomplete="off" placeholder="Name"${d.dir && !d.person ? ' autofocus' : ''}></label>
         ${personOptions()}
         ${moneyInp('amount', 'Betrag', d.amount, paid ? `Davon schon bezahlt: ${money(paid)}` : '')}
+        ${methodSeg(d.method || '', 'Bar, digital oder divers?')}
+        ${methodFields(d.method, d.cash, d.detail)}
         ${inp('title', 'Wofür?', d.title, 'maxlength="120" placeholder="z. B. Pizza, Konzertkarten, Miete März"')}
         <details class="more"${hasMore ? ' open' : ''}><summary>${icon('down')} Datum, Fälligkeit &amp; Notiz</summary><div>
           <div class="cols">${inp('date', 'Datum', d.date || today(), 'type="date"')}${inp('due', 'Zurückzahlen bis', d.due, 'type="date"', 'optional')}</div>
           ${area('note', 'Notiz', d.note, 'maxlength="1000" rows="2" placeholder="optional"')}
         </div></details>
+        <details class="more" data-acc><summary>${icon('bank')} Kontodaten von <span data-pname>${esc(d.person || 'der Person')}</span><small class="muted" data-acc-state>${accountEmpty(acc) ? '' : ' · gespeichert'}</small></summary><div>
+          <small class="muted">Wird bei der Person gespeichert und gilt für alle Einträge mit ihr.</small>
+          ${accountFields(acc)}
+        </div></details>
       </div>`,
       onOpen: (form) => {
+        bindMethod(form);
         form.addEventListener('change', (e) => {
-          if (e.target.name !== 'dir') return;
-          $('[data-who]', form).textContent = DIR[e.target.value].who;
-          if (!$('[name="person"]', form).value) $('[name="person"]', form).focus();
+          if (e.target.name === 'dir') {
+            $('[data-who]', form).textContent = DIR[e.target.value].who;
+            if (!form.elements.person.value) form.elements.person.focus();
+          }
+          if (e.target.name === 'person') {
+            const name = e.target.value.trim();
+            $('[data-pname]', form).textContent = name || 'der Person';
+            // Gespeicherte Kontodaten der Person übernehmen, solange nichts eingetragen ist
+            const fields = ['acc_holder', 'acc_iban', 'acc_bic', 'acc_bank'].map((n) => form.elements[n]);
+            const a = accountOf(personKey(name));
+            if (fields.every((f) => !f.value.trim())) {
+              fields[0].value = a?.holder || '';
+              fields[1].value = a?.iban ? fmtIban(a.iban) : '';
+              fields[2].value = a?.bic || '';
+              fields[3].value = a?.bank || '';
+            }
+            $('[data-acc-state]', form).textContent = accountEmpty(a) ? '' : ' · gespeichert';
+          }
         });
       },
       onSubmit: async (form) => {
@@ -637,16 +811,20 @@
         if (amount > MAX_CENTS) throw new Error('Der Betrag ist zu hoch.');
         if (amount < paid) throw new Error(`Der Betrag kann nicht kleiner sein als das bereits Bezahlte (${money(paid)}).`);
         if (v.due && v.date && v.due < v.date) throw new Error('„Zurückzahlen bis“ liegt vor dem Datum.');
+        const m = readMethod(form, v, amount);
+        let account;
+        try { account = readAccount(v); } catch (err) { $('[data-acc]', form).open = true; throw err; }
         // Gleiche Person, andere Schreibweise („anna huber“) → bekannte Schreibweise übernehmen
         const typed = v.person.replace(/\s+/g, ' ');
         const known = people().find((p) => p.key === personKey(typed));
         const keepTyped = existing && personKey(existing.person) === personKey(typed); // bewusst umbenannt
         const person = known && !keepTyped ? known.name : typed;
         const data = {
-          ...(existing || {}), dir: v.dir, person, amount, title: v.title,
+          ...(existing || {}), dir: v.dir, person, amount, title: v.title, method: m.method, cash: m.cash, detail: m.detail,
           date: v.date || today(), due: v.due || '', note: v.note, payments: existing?.payments || [],
         };
         await save('debts', data);
+        await saveAccount(personKey(person), person, account);
         toast(existing ? 'Gespeichert.' : `Eingetragen: ${v.dir === 'owe' ? `Du schuldest ${data.person}` : `${data.person} schuldet dir`} ${money(amount)}.`);
       },
     });
@@ -654,17 +832,22 @@
 
   function paymentForm(d) {
     const rest = restOf(d);
+    const method = d.method && d.method !== 'offset' ? d.method : '';
     modal({
       title: d.dir === 'owe' ? `Zahlung an ${d.person}` : `Zahlung von ${d.person}`,
       submit: 'Zahlung erfassen',
-      size: 'sm',
       body: `<div class="form">
         <p class="muted" style="margin:0">Noch offen: <b class="c-${d.dir}">${money(rest)}</b></p>
         ${moneyInp('amount', 'Betrag', rest, 'Für eine Teilzahlung einfach den Betrag ändern.')}
-        ${inp('date', 'Datum', today(), 'type="date" required')}
-        ${inp('note', 'Notiz', '', 'maxlength="200" placeholder="optional, z. B. bar, Überweisung"')}
+        ${methodSeg(method, 'Bar, digital oder divers?')}
+        ${methodFields(method, {}, '')}
+        <div class="cols">${inp('date', 'Datum', today(), 'type="date" required')}${inp('note', 'Notiz', '', 'maxlength="200" placeholder="optional"')}</div>
       </div>`,
-      onOpen: (form) => { const a = $('[name="amount"]', form); setTimeout(() => { a.focus(); a.select(); }, 0); },
+      onOpen: (form) => {
+        bindMethod(form);
+        const a = form.elements.amount;
+        setTimeout(() => { a.focus(); a.select(); }, 0);
+      },
       onSubmit: async (form) => {
         const v = formData(form);
         const amount = toCents(v.amount);
@@ -672,11 +855,28 @@
         const r = restOf(cur);
         if (!Number.isFinite(amount) || amount <= 0) throw new Error('Bitte gib einen gültigen Betrag an.');
         if (amount > r) throw new Error(`Die Zahlung ist höher als der offene Betrag (${money(r)}).`);
-        await save('debts', { ...cur, payments: [...(cur.payments || []), { id: uid(), date: v.date || today(), amount, note: v.note }] });
+        const m = readMethod(form, v, amount);
+        const pay = { id: uid(), date: v.date || today(), amount, note: v.note, method: m.method, cash: m.cash, detail: m.detail };
+        await save('debts', { ...cur, payments: [...(cur.payments || []), pay] });
         const left = r - amount;
         toast(left ? `Zahlung erfasst – noch offen: ${money(left)}.` : 'Komplett beglichen!');
       },
     });
+  }
+
+  // Für offene, nicht bare Schulden: wohin überweisen (ich schulde) bzw. welche Kontodaten weitergeben (mir wird geschuldet)
+  function transferInfo(d, rest) {
+    if (d.method === 'cash') return '';
+    const mine = d.dir === 'owed';
+    const a = mine ? myAccount() : accountOf(personKey(d.person)) || {};
+    if (!a.iban) {
+      return mine
+        ? '<p class="muted" style="margin:12px 0 0;font-size:12.5px">Tipp: Unter <a href="#/account">Mein Konto</a> kannst du deine Kontodaten hinterlegen, um sie hier zum Weitergeben zu kopieren.</p>'
+        : '';
+    }
+    const text = accountText(a, mine ? userName() : d.person, [`Betrag: ${money(rest)}`, d.title && `Verwendungszweck: ${d.title}`]);
+    return `<div class="acct-box"><div class="row"><b class="grow">${icon('bank')} ${mine ? 'Deine Kontodaten zum Weitergeben' : `Überweisen an ${esc(d.person)}`}</b>
+        <button type="button" class="btn sm" data-m="copy" data-text="${esc(text)}">${icon('copy')} Kopieren</button></div>${accountBlock(a)}</div>`;
   }
 
   function debtDetail(id) {
@@ -697,12 +897,15 @@
         <dl class="kv">
           ${d.title ? `<dt>Wofür</dt><dd>${esc(d.title)}</dd>` : ''}
           <dt>Betrag</dt><dd>${money(d.amount)}</dd>
+          ${d.method ? `<dt>Art</dt><dd>${esc(methodLabel(d.method))}${d.detail ? ` – ${esc(d.detail)}` : ''}</dd>` : ''}
+          ${d.method === 'cash' && d.cash ? `<dt>Stückelung</dt><dd>${esc(cashText(d.cash))}</dd>` : ''}
           <dt>Datum</dt><dd>${fmtDate(d.date) || '–'}</dd>
           ${d.due ? `<dt>Zurück bis</dt><dd>${fmtDate(d.due)} ${dueBadge(d)}</dd>` : ''}
           ${d.note ? `<dt>Notiz</dt><dd style="white-space:pre-wrap">${esc(d.note)}</dd>` : ''}
         </dl>
+        ${r > 0 ? transferInfo(d, r) : ''}
         ${pays.length ? `<div class="section-t">Zahlungen</div><ul class="pays">
-          ${pays.map((p) => `<li><span class="grow">${fmtDate(p.date)}${p.note ? ` · <span class="muted">${esc(p.note)}</span>` : ''}</span><span class="amt">${money(p.amount)}</span>
+          ${pays.map((p) => `<li><span class="grow">${fmtDate(p.date)}${methodText(p) ? ` · ${esc(methodText(p))}` : ''}${p.note ? ` · <span class="muted">${esc(p.note)}</span>` : ''}</span><span class="amt">${money(p.amount)}</span>
             <button type="button" class="btn ghost icon sm danger" data-m="pay-del" data-pid="${esc(p.id)}" title="Zahlung löschen">${icon('x')}</button></li>`).join('')}
           <li class="total"><span class="grow">Bezahlt</span><span class="amt">${money(paid)}</span><span style="width:30px"></span></li>
         </ul>` : ''}
@@ -717,6 +920,7 @@
           try {
             if (b.dataset.m === 'edit') { close(); debtForm(cur); }
             if (b.dataset.m === 'pay') { close(); paymentForm(cur); }
+            if (b.dataset.m === 'copy') { copyText(b.dataset.text, 'Zahlungsinfo kopiert.'); return; }
             if (b.dataset.m === 'settle') {
               const rest = restOf(cur);
               await save('debts', { ...cur, payments: [...(cur.payments || []), { id: uid(), date: today(), amount: rest, note: 'Rest beglichen' }] });
@@ -764,7 +968,7 @@
         if (!left) break;
         const take = Math.min(left, restOf(d));
         left -= take;
-        await save('debts', { ...d, payments: [...(d.payments || []), { id: uid(), date: today(), amount: take, note: 'Verrechnet' }] });
+        await save('debts', { ...d, payments: [...(d.payments || []), { id: uid(), date: today(), amount: take, method: 'offset', note: '' }] });
       }
     }
     toast(`Verrechnet: ${money(x)}.`);
@@ -773,10 +977,14 @@
   function exportCsv() {
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const eur = (c) => ((Number(c) || 0) / 100).toFixed(2).replace('.', ',');
-    const rows = [['Richtung', 'Person', 'Wofür', 'Datum', 'Zurück bis', 'Betrag', 'Bezahlt', 'Offen', 'Notiz', 'Zahlungen']];
+    const rows = [['Richtung', 'Person', 'Wofür', 'Datum', 'Zurück bis', 'Betrag', 'Art', 'Stückelung', 'Bezahlt', 'Offen', 'Notiz', 'Zahlungen', 'IBAN der Person']];
     for (const d of debts().sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
-      rows.push([DIR[d.dir]?.short, d.person, d.title, fmtDate(d.date), fmtDate(d.due), eur(d.amount), eur(paidOf(d)), eur(restOf(d)), d.note,
-        (d.payments || []).map((p) => `${fmtDate(p.date)}: ${eur(p.amount)}${p.note ? ` (${p.note})` : ''}`).join('; ')]);
+      const extra = (p) => [methodText(p), p.note].filter(Boolean).join(', ');
+      rows.push([DIR[d.dir]?.short, d.person, d.title, fmtDate(d.date), fmtDate(d.due), eur(d.amount),
+        [methodLabel(d.method), d.detail].filter(Boolean).join(' – '), d.method === 'cash' ? cashText(d.cash) : '',
+        eur(paidOf(d)), eur(restOf(d)), d.note,
+        (d.payments || []).map((p) => `${fmtDate(p.date)}: ${eur(p.amount)}${extra(p) ? ` (${extra(p)})` : ''}`).join('; '),
+        fmtIban(accountOf(personKey(d.person))?.iban)]);
     }
     const blob = new Blob([`﻿${rows.map((r) => r.map(q).join(';')).join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
@@ -796,6 +1004,8 @@
     new: (d) => debtForm(null, { dir: d.dir || '', person: d.person || '' }),
     open: (d) => debtDetail(d.id),
     'done-dir': (d) => { UI.f.doneDir = d.k; render(); },
+    'acct-edit': (d) => accountForm(d.key, d.name),
+    copy: (d) => copyText(d.text, 'Kontodaten kopiert.'),
     'settle-person': (d) => settlePerson(d.key),
     csv: () => exportCsv(),
   };
@@ -824,6 +1034,13 @@
       S.recovery = false;
       toast('Passwort gespeichert.');
       render();
+    },
+    async myaccount(v) {
+      const a = readAccount(v);
+      const prev = get('settings', 'myaccount');
+      if (accountEmpty(a)) { if (prev) await remove('settings', 'myaccount'); } else await save('settings', { ...(prev || {}), id: 'myaccount', kind: 'me', ...a });
+      render();
+      toast('Kontodaten gespeichert.');
     },
     async profile(v) {
       const name = String(v.name || '').trim().slice(0, 80);

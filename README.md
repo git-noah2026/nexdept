@@ -12,7 +12,9 @@ Teil der NEX-Familie – **ein Andrerer-Konto für alle Apps**. Anders als die a
 |----------------|-------------|
 | **Übersicht**  | Summen „Ich schulde“, „Mir wird geschuldet“ und die Bilanz; zwei Listen *Wo habe ich Schulden?* / *Wer hat Schulden bei mir?* – überfällige zuerst, Suche nach Person oder Zweck |
 | **Erfassen**   | Richtung wählen, Person, Betrag – fertig. Optional Zweck, Datum, „Zurückzahlen bis“ und Notiz. Personen werden vorgeschlagen, Schreibweisen vereinheitlicht („anna huber“ → „Anna Huber“). Taste **N** oder **+** am Handy |
-| **Zahlungen**  | Teilzahlungen erfassen, „Alles beglichen“ mit einem Klick, Zahlungen wieder löschen – der offene Betrag wird immer aus Betrag − Zahlungen berechnet |
+| **Bar / Digital / Divers** | Bei Schuld und Rückzahlung wählbar. **Bar** mit Stückelung (Anzahl je Schein/Münze, 500 € bis 1 ct) – die Summe füllt den Betrag automatisch und muss genau stimmen. **Digital** mit Angabe wie (Überweisung, PayPal …), **Divers** mit Beschreibung |
+| **Kontodaten** | Je Person Kontoinhaber:in, IBAN (mit Prüfziffer-Kontrolle), BIC, Bank – direkt beim Erfassen oder auf der Personenseite. Eigene Kontodaten unter *Mein Konto*. In der Detailansicht „Überweisen an …“ bzw. „Deine Kontodaten zum Weitergeben“ mit Kopieren-Knopf |
+| **Zahlungen**  | Teilzahlungen erfassen (inkl. Zahlungsart und Stückelung), „Alles beglichen“ mit einem Klick, Zahlungen wieder löschen – der offene Betrag wird immer aus Betrag − Zahlungen berechnet |
 | **Personen**   | Saldo je Person („Max schuldet dir 70 €“ / „Du schuldest Anna 25,50 €“), Detailseite mit allen offenen und erledigten Einträgen, **gegenseitig verrechnen** |
 | **Erledigt**   | Beglichene Schulden zum Nachschauen, Filter nach Richtung |
 | **Konto**      | Name, E-Mail, Passwort, Hell/Dunkel, CSV-Export (Excel) |
@@ -37,8 +39,10 @@ und ein Betrag kann nicht unter das bereits Bezahlte gesenkt werden.
 - `nd_records (user_id, collection, id, data, deleted)` – Sammlungen `debts` und `settings`.
   Zugriff nur auf Zeilen mit `user_id = auth.uid()` (lesen, anlegen, ändern); gelöscht wird weich.
 - Eine Schuld (`debts`):
-  `{ dir: 'owe' | 'owed', person, amount (Cent), title, date, due, note, payments: [{ id, date, amount (Cent), note }] }`
+  `{ dir: 'owe' | 'owed', person, amount (Cent), method, cash, detail, title, date, due, note, payments: [{ id, date, amount (Cent), method, cash, detail, note }] }`
   – `owe` = ich schulde, `owed` = mir wird geschuldet. Offen = `amount − Σ payments`.
+  `method`: `cash` | `digital` | `other` (intern `offset` = verrechnet); `cash` = Stückelung `{ "<Cent>": Anzahl }`.
+- Kontodaten (`settings`): je Person `acct_<Hash des Namens>` `{ kind: 'account', key, name, holder, iban, bic, bank }`, eigene unter `myaccount`.
 
 ## GitHub ⇄ Cloudflare ⇄ Supabase
 
