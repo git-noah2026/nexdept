@@ -15,6 +15,7 @@ Teil der NEX-Familie – **ein Andrerer-Konto für alle Apps**. Anders als die a
 | **Bar / Digital / Divers** | Bei Schuld und Rückzahlung wählbar. **Bar** mit Stückelung (Anzahl je Schein/Münze, 500 € bis 1 ct) – die Summe füllt den Betrag automatisch und muss genau stimmen. **Digital** mit Angabe wie (Überweisung, PayPal …), **Divers** mit Beschreibung |
 | **Kontodaten** | Je Person Kontoinhaber:in, IBAN (mit Prüfziffer-Kontrolle), BIC, Bank – direkt beim Erfassen oder auf der Personenseite. Eigene Kontodaten unter *Mein Konto*. In der Detailansicht „Überweisen an …“ bzw. „Deine Kontodaten zum Weitergeben“ mit Kopieren-Knopf |
 | **Zahlungen**  | Teilzahlungen erfassen (inkl. Zahlungsart und Stückelung), „Alles beglichen“ mit einem Klick, Zahlungen wieder löschen – der offene Betrag wird immer aus Betrag − Zahlungen berechnet |
+| **Bestätigungen drucken** | In der Detailansicht (Drucker-Symbol): **Schuldbestätigung** beim Aufnehmen, **Begleichungsbestätigung** wenn alles bezahlt ist, **Quittung** je Zahlung – mit Betrag in Worten, Stückelung, Kontodaten und Unterschriftsfeldern. Papier **A4** oder **Bonrolle 80 / 58 mm** (Kassen-/Thermodrucker; die Seitenlänge passt sich dem Bon an) |
 | **Personen**   | Saldo je Person („Max schuldet dir 70 €“ / „Du schuldest Anna 25,50 €“), Detailseite mit allen offenen und erledigten Einträgen, **gegenseitig verrechnen** |
 | **Erledigt**   | Beglichene Schulden zum Nachschauen, Filter nach Richtung |
 | **Konto**      | Name, E-Mail, Passwort, Hell/Dunkel, CSV-Export (Excel) |

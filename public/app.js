@@ -97,6 +97,7 @@
     card: '<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>',
     dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
     bank: '<path d="M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7"/><path d="m12 2 9 5H3z"/>',
+    print: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
     copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     smile: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/>',
     shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
@@ -889,7 +890,8 @@
     modal({
       title: d.dir === 'owe' ? 'Ich schulde' : 'Mir wird geschuldet',
       submit: '', cancel: 'Schließen',
-      extra: `<button type="button" class="btn ghost icon" data-m="edit" title="Bearbeiten" aria-label="Bearbeiten">${icon('edit')}</button>
+      extra: `<button type="button" class="btn ghost icon" data-m="print" title="Bestätigung drucken" aria-label="Bestätigung drucken">${icon('print')}</button>
+        <button type="button" class="btn ghost icon" data-m="edit" title="Bearbeiten" aria-label="Bearbeiten">${icon('edit')}</button>
         <button type="button" class="btn ghost icon danger" data-m="delete" title="Löschen" aria-label="Löschen">${icon('trash')}</button>`,
       body: `<div class="detail-top"><span class="avatar ${d.dir}" style="width:46px;height:46px;font-size:16px">${esc(initials(d.person))}</span>
           <div class="grow"><div>${r > 0 ? sentence(d) : `Mit <b>${esc(d.person)}</b> ist alles beglichen.`}</div>
@@ -906,8 +908,9 @@
         ${r > 0 ? transferInfo(d, r) : ''}
         ${pays.length ? `<div class="section-t">Zahlungen</div><ul class="pays">
           ${pays.map((p) => `<li><span class="grow">${fmtDate(p.date)}${methodText(p) ? ` · ${esc(methodText(p))}` : ''}${p.note ? ` · <span class="muted">${esc(p.note)}</span>` : ''}</span><span class="amt">${money(p.amount)}</span>
+            <button type="button" class="btn ghost icon sm" data-m="print-pay" data-pid="${esc(p.id)}" title="Quittung drucken">${icon('print')}</button>
             <button type="button" class="btn ghost icon sm danger" data-m="pay-del" data-pid="${esc(p.id)}" title="Zahlung löschen">${icon('x')}</button></li>`).join('')}
-          <li class="total"><span class="grow">Bezahlt</span><span class="amt">${money(paid)}</span><span style="width:30px"></span></li>
+          <li class="total"><span class="grow">Bezahlt</span><span class="amt">${money(paid)}</span><span style="width:64px"></span></li>
         </ul>` : ''}
         ${r > 0 ? `<div class="row wrap" style="margin-top:16px">${btn('pay', 'Zahlung erfassen', 'primary', 'coins')}${btn('settle', 'Alles beglichen', '', 'check')}</div>` : ''}`,
       onOpen: (form, close) => {
@@ -919,6 +922,8 @@
           if (!cur) { close(); return; }
           try {
             if (b.dataset.m === 'edit') { close(); debtForm(cur); }
+            if (b.dataset.m === 'print') { close(); printDialog(cur); }
+            if (b.dataset.m === 'print-pay') { close(); printDialog(cur, `pay:${b.dataset.pid}`); }
             if (b.dataset.m === 'pay') { close(); paymentForm(cur); }
             if (b.dataset.m === 'copy') { copyText(b.dataset.text, 'Zahlungsinfo kopiert.'); return; }
             if (b.dataset.m === 'settle') {
@@ -945,6 +950,179 @@
             }
           } catch (err) { fail(err); }
         });
+      },
+    });
+  }
+
+  // =============================================================== Bestätigungen drucken (A4 / Bonrolle 80 / 58 mm)
+  const PRINT_FMT = { a4: 'A4', roll80: 'Bon 80 mm', roll58: 'Bon 58 mm' };
+  const docNo = (d) => `ND-${String(d.id || '').slice(0, 8).toUpperCase()}`;
+
+  // Ganze Zahl in deutschen Worten (bis 999 Millionen): 1 → „ein“, 21 → „einundzwanzig“, 101 → „einhunderteins“
+  function numWords(n) {
+    const ones = ['null', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwölf',
+      'dreizehn', 'vierzehn', 'fünfzehn', 'sechzehn', 'siebzehn', 'achtzehn', 'neunzehn'];
+    const tens = ['', '', 'zwanzig', 'dreißig', 'vierzig', 'fünfzig', 'sechzig', 'siebzig', 'achtzig', 'neunzig'];
+    const b100 = (x) => (x < 20 ? ones[x] : `${x % 10 ? `${ones[x % 10]}und` : ''}${tens[Math.floor(x / 10)]}`);
+    const b1000 = (x) => `${x >= 100 ? `${ones[Math.floor(x / 100)]}hundert` : ''}${x % 100 ? b100(x % 100) : ''}`;
+    n = Math.floor(Number(n) || 0);
+    if (!n) return 'null';
+    const mio = Math.floor(n / 1e6);
+    const th = Math.floor(n / 1000) % 1000;
+    const rest = n % 1000;
+    let s = '';
+    if (mio) s += mio === 1 ? 'eine Million ' : `${b1000(mio).replace(/ein$/, 'eine')} Millionen `;
+    if (th) s += `${b1000(th)}tausend`;
+    if (rest) s += b1000(rest) + (rest % 100 === 1 && n > 1 ? 's' : '');
+    return s.trim();
+  }
+  const moneyWords = (cents) => {
+    const e = Math.floor(cents / 100);
+    const c = cents % 100;
+    if (!e) return `${numWords(c)} Cent`;
+    return `${numWords(e)} Euro${c ? ` und ${numWords(c)} Cent` : ''}`;
+  };
+
+  // Wer ist Schuldner:in, wer Gläubiger:in – und wessen Konto bekommt die Rückzahlung
+  const docParties = (d) => {
+    const me = { name: userName(), acc: myAccount() };
+    const other = { name: d.person, acc: accountOf(personKey(d.person)) || {} };
+    return d.dir === 'owe' ? { debtor: me, creditor: other } : { debtor: other, creditor: me };
+  };
+  const sortedPays = (d) => (d.payments || []).map((p, i) => ({ ...p, i }))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.i - b.i);
+
+  const pRow = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '');
+  const pKv = (rows) => (rows.some(Boolean) ? `<table class="p-kv">${rows.join('')}</table>` : '');
+  const pCash = (cash) => {
+    const rows = DENOMS.filter((c) => cash?.[c] > 0);
+    if (!rows.length) return '';
+    return `<table class="p-tbl"><thead><tr><th>Stückelung</th><th class="r">Anzahl</th><th class="r">Summe</th></tr></thead>
+      <tbody>${rows.map((c) => `<tr><td>${denomLabel(c)}</td><td class="r">${cash[c]}</td><td class="r">${money(c * cash[c])}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="2">Gesamt</td><td class="r">${money(cashTotal(cash))}</td></tr></tfoot></table>`;
+  };
+  const pMethod = (x) => esc([methodLabel(x.method), x.detail].filter(Boolean).join(' – '));
+  const pAcct = (a, name) => (accountEmpty(a) ? '' : pKv([pRow('Kontoinhaber:in', esc(a.holder || name)), pRow('IBAN', esc(fmtIban(a.iban))), pRow('BIC', esc(a.bic)), pRow('Bank', esc(a.bank))]));
+  const pAmount = (cents) => `<div class="p-amount"><b>${money(cents)}</b><small>in Worten: ${moneyWords(cents)}</small></div>`;
+  const pSigns = (names) => `<div class="p-signs">${['Ort, Datum', ...names].map((l) => `<div class="p-sign"><div class="p-line"></div><small>${l}</small></div>`).join('')}</div>`;
+
+  // kind: 'debt' (Schuldbestätigung) | 'settled' (Begleichungsbestätigung) | 'pay:<id>' (Quittung über eine Zahlung)
+  function buildDoc(kind, d, fmt, sign = true) {
+    const { debtor, creditor } = docParties(d);
+    const D = `<b>${esc(debtor.name)}</b>`;
+    const C = `<b>${esc(creditor.name)}</b>`;
+    const pays = sortedPays(d);
+    const paid = paidOf(d);
+    const rest = restOf(d);
+    const forWhat = d.title ? ` für „${esc(d.title)}“` : '';
+    let title;
+    let no = docNo(d);
+    let date;
+    let body;
+    if (kind === 'debt') {
+      title = 'Schuldbestätigung';
+      date = d.date;
+      body = `<p>${D} (Schuldner:in) bestätigt, ${C} (Gläubiger:in) folgenden Betrag zu schulden:</p>
+        ${pAmount(d.amount)}
+        ${pKv([pRow('Wofür', esc(d.title)), pRow('Entstanden am', fmtDate(d.date)), pRow('Übergabe', pMethod(d)), pRow('Zurückzahlen bis', fmtDate(d.due)),
+          paid ? pRow('Bereits bezahlt', money(paid)) : '', paid ? pRow('Noch offen', `<b>${money(rest)}</b>`) : ''])}
+        ${d.method === 'cash' ? pCash(d.cash) : ''}
+        ${accountEmpty(creditor.acc) ? '' : `<h2>Rückzahlung an</h2>${pAcct(creditor.acc, creditor.name)}`}
+        ${sign ? pSigns([`Unterschrift Schuldner:in<br>${esc(debtor.name)}`, `Unterschrift Gläubiger:in<br>${esc(creditor.name)}`]) : ''}`;
+    } else if (kind === 'settled') {
+      title = 'Begleichungsbestätigung';
+      date = settledOn(d);
+      no += '-B';
+      body = `<p>${C} (Gläubiger:in) bestätigt, dass ${D} (Schuldner:in) die Schuld vom ${fmtDate(d.date)}${forWhat} vollständig beglichen hat:</p>
+        ${pAmount(d.amount)}
+        <table class="p-tbl"><thead><tr><th>Datum</th><th>Art</th><th class="r">Betrag</th></tr></thead>
+          <tbody>${pays.map((p) => `<tr><td>${fmtDate(p.date)}</td><td>${pMethod(p) || '–'}${p.method === 'cash' && cashText(p.cash) ? `<small>${esc(cashText(p.cash))}</small>` : ''}</td><td class="r">${money(p.amount)}</td></tr>`).join('')}</tbody>
+          <tfoot><tr><td colspan="2">Summe</td><td class="r">${money(paid)}</td></tr></tfoot></table>
+        <p class="p-ok">Aus dieser Schuld bestehen keine offenen Forderungen mehr.</p>
+        ${sign ? pSigns([`Unterschrift Gläubiger:in<br>${esc(creditor.name)}`]) : ''}`;
+    } else {
+      const pid = kind.slice(4);
+      const idx = pays.findIndex((p) => p.id === pid);
+      const p = pays[idx];
+      if (!p) throw new Error('Diese Zahlung gibt es nicht mehr.');
+      const upTo = pays.slice(0, idx + 1).reduce((a, x) => a + (Number(x.amount) || 0), 0);
+      const left = Math.max(0, (Number(d.amount) || 0) - upTo);
+      title = 'Quittung';
+      date = p.date;
+      no += `-${p.i + 1}`;
+      body = `<p>${C} (Gläubiger:in) bestätigt, von ${D} (Schuldner:in) am ${fmtDate(p.date)} folgenden Betrag erhalten zu haben:</p>
+        ${pAmount(p.amount)}
+        ${pKv([pRow('Zahlungsart', pMethod(p)), pRow('Für', `Schuld vom ${fmtDate(d.date)} über ${money(d.amount)}${forWhat}`),
+          pRow('Bezahlt bisher', money(upTo)), pRow('Danach offen', `<b>${money(left)}</b>`), pRow('Notiz', esc(p.note))])}
+        ${p.method === 'cash' ? pCash(p.cash) : ''}
+        ${left ? '' : '<p class="p-ok">Damit ist die Schuld vollständig beglichen.</p>'}
+        ${sign ? pSigns([`Unterschrift Gläubiger:in<br>${esc(creditor.name)}`]) : ''}`;
+    }
+    const now = new Date().toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' });
+    return `<article class="pdoc ${fmt}">
+      <header class="p-head"><img src="logo.svg" alt="NEXDEPT by Andrerer"><div class="p-title"><h1>${title}</h1><div>Nr. ${esc(no)}</div><div>Datum: ${fmtDate(date)}</div></div></header>
+      ${body}
+      <footer class="p-foot">Erstellt mit NEXDEPT by Andrerer · nexdept.andrerer.org<br>Ausgedruckt am ${esc(now)}</footer>
+    </article>`;
+  }
+
+  // Druckt html in #print-root. Bonrolle: Seitenhöhe = Länge des Bons, damit der Drucker nicht leer weiterspult.
+  async function printDoc(html, fmt) {
+    const root = $('#print-root');
+    root.className = '';
+    root.innerHTML = html;
+    await Promise.all($$('img', root).map((img) => img.decode().catch(() => {})));
+    let page = '@page { size: A4; margin: 16mm 18mm; }';
+    if (fmt !== 'a4') {
+      root.classList.add('measure');
+      const h = Math.ceil(($('.pdoc', root).getBoundingClientRect().height * 25.4) / 96) + 2;
+      root.classList.remove('measure');
+      page = `@page { size: ${fmt === 'roll58' ? 58 : 80}mm ${h}mm; margin: 0; }`;
+    }
+    let st = $('#print-page');
+    if (!st) { st = document.createElement('style'); st.id = 'print-page'; document.head.append(st); }
+    st.textContent = page;
+    document.body.classList.add('printing');
+    const done = () => {
+      window.removeEventListener('afterprint', done);
+      document.body.classList.remove('printing');
+      root.innerHTML = '';
+    };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 30);
+  }
+
+  function printDialog(d, preset = '') {
+    const open = isOpen(d);
+    const { debtor, creditor } = docParties(d);
+    const pays = sortedPays(d);
+    const fmt = PRINT_FMT[localStorage.getItem('nd-print-fmt')] ? localStorage.getItem('nd-print-fmt') : 'a4';
+    const pick = preset || (open ? 'debt' : 'settled');
+    const opt = (v, l, sub, dis = false) => `<label class="p-opt${dis ? ' dis' : ''}"><input type="radio" name="doc" value="${esc(v)}"${v === pick && !dis ? ' checked' : ''}${dis ? ' disabled' : ''}>
+      <span><b>${l}</b><small>${sub}</small></span></label>`;
+    modal({
+      title: 'Bestätigung drucken',
+      submit: 'Drucken',
+      body: `<div class="form">
+        <div class="field"><span>Was möchtest du drucken?</span><div class="p-opts">
+          ${opt('debt', 'Schuldbestätigung', `${esc(debtor.name)} schuldet ${esc(creditor.name)} ${money(d.amount)} – zum Unterschreiben bei Aufnahme`)}
+          ${opt('settled', 'Begleichungsbestätigung', open ? `Erst möglich, wenn alles beglichen ist – noch offen: ${money(restOf(d))}` : `Vollständig beglichen am ${fmtDate(settledOn(d))}`, open)}
+          ${pays.map((p) => opt(`pay:${p.id}`, `Quittung über ${money(p.amount)}`, `Zahlung vom ${fmtDate(p.date)}${methodText(p) ? ` · ${esc(methodText(p))}` : ''}`)).join('')}
+        </div></div>
+        <div class="field"><span>Papier</span><div class="seg" role="radiogroup" aria-label="Papier">${Object.entries(PRINT_FMT).map(([k, l]) =>
+          `<input type="radio" name="fmt" id="pf-${k}" value="${k}"${k === fmt ? ' checked' : ''}><label for="pf-${k}">${l}</label>`).join('')}</div>
+          <small>A4 für normale Drucker, Bon für Kassen- und Thermodrucker mit Rechnungsrolle.</small></div>
+        <label class="p-check"><input type="checkbox" name="sign" checked> Unterschriftsfelder drucken</label>
+      </div>`,
+      onSubmit: async (form) => {
+        const kind = form.elements.doc.value;
+        const f = form.elements.fmt.value;
+        if (!kind) throw new Error('Bitte wähle aus, was gedruckt werden soll.');
+        const cur = get('debts', d.id) || d;
+        if (kind === 'settled' && isOpen(cur)) throw new Error('Die Schuld ist noch nicht vollständig beglichen.');
+        localStorage.setItem('nd-print-fmt', f);
+        const html = buildDoc(kind, cur, f, form.elements.sign.checked);
+        setTimeout(() => printDoc(html, f), 0); // erst Dialog schließen, dann drucken
       },
     });
   }

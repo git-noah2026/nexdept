@@ -487,3 +487,73 @@ input.mono { font-family: var(--mono); letter-spacing: .02em; }
 @media (max-width: 330px) {
   .sums { grid-template-columns: 1fr; }
 }
+
+/* ================================================================ Druckdialog */
+.p-opts { display: grid; gap: 6px; }
+.p-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--surface); }
+.p-opt input, .p-check input { flex: none; width: 17px; height: 17px; min-height: 0; margin: 2px 0 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; accent-color: var(--primary); }
+.p-opt span { display: grid; gap: 1px; min-width: 0; }
+.p-opt small { color: var(--muted); font-size: 12.5px; }
+.p-opt:has(input:checked) { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.p-opt.dis { opacity: .55; cursor: not-allowed; }
+.p-check { display: flex; gap: 8px; align-items: center; font-size: 13.5px; cursor: pointer; }
+
+
+/* ================================================================ Druckdokumente (A4 / Bonrolle) */
+#print-root { display: none; }
+#print-root.measure { display: block; position: absolute; left: -10000px; top: 0; }
+.pdoc { box-sizing: border-box; color: #111; background: #fff; font: 10.5pt/1.45 var(--font); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pdoc * { box-sizing: border-box; }
+.pdoc p { margin: 0 0 10px; }
+.pdoc h2 { font-size: 10.5pt; margin: 16px 0 6px; text-transform: uppercase; letter-spacing: .06em; color: #450a0a; }
+.pdoc table { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
+.pdoc th, .pdoc td { text-align: left; vertical-align: top; padding: 5px 8px; }
+.pdoc .r { text-align: right; white-space: nowrap; }
+.pdoc small { display: block; color: #555; font-size: .86em; }
+.p-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 10px; margin-bottom: 18px; border-bottom: 2.5px solid #450a0a; }
+.p-head img { height: 15mm; width: auto; }
+.p-title { text-align: right; font-size: 9.5pt; color: #444; }
+.p-title h1 { margin: 0 0 2px; font-size: 19pt; line-height: 1.1; color: #450a0a; }
+.p-amount { margin: 6px 0 14px; padding: 10px 14px; border-left: 4px solid #c81e1e; background: #fdf2f2; }
+.p-amount b { display: block; font-size: 20pt; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.p-amount small { font-style: italic; }
+.p-kv th { width: 34%; font-weight: 600; color: #555; }
+.p-kv tr + tr > * { border-top: 1px solid #e6e6e6; }
+.p-tbl thead th { font-size: 9pt; text-transform: uppercase; letter-spacing: .04em; color: #555; border-bottom: 1.5px solid #333; }
+.p-tbl tbody td { border-bottom: 1px solid #e6e6e6; font-variant-numeric: tabular-nums; }
+.p-tbl tfoot td { font-weight: 700; border-top: 1.5px solid #333; }
+.p-ok { font-weight: 600; }
+.p-signs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 12mm; margin-top: 22mm; break-inside: avoid; }
+.p-line { border-bottom: 1px solid #111; height: 1px; }
+.p-sign small { margin-top: 4px; }
+.p-foot { margin-top: 16mm; padding-top: 6px; border-top: 1px solid #ccc; font-size: 8pt; color: #777; text-align: center; }
+
+.pdoc.a4 { width: 174mm; }
+
+/* Bonrolle: schmal, einspaltig, nur Schwarz (Thermodrucker) */
+.pdoc.roll80, .pdoc.roll58 { width: 80mm; padding: 3mm 4mm 6mm; font-size: 9pt; line-height: 1.35; color: #000; }
+.pdoc.roll58 { width: 58mm; padding: 2mm 2.5mm 5mm; font-size: 7.8pt; }
+:is(.roll80, .roll58) .p-head { flex-direction: column; align-items: center; gap: 4px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed #000; }
+:is(.roll80, .roll58) .p-head img { height: auto; width: 70%; filter: grayscale(1) contrast(1.4); }
+:is(.roll80, .roll58) .p-title { text-align: center; color: #000; }
+:is(.roll80, .roll58) .p-title h1 { font-size: 1.45em; text-transform: uppercase; letter-spacing: .04em; color: #000; }
+:is(.roll80, .roll58) h2 { color: #000; margin: 8px 0 3px; font-size: 1em; }
+:is(.roll80, .roll58) .p-amount { margin: 4px 0 8px; padding: 6px 0; border: 0; border-top: 1px dashed #000; border-bottom: 1px dashed #000; background: none; text-align: center; }
+:is(.roll80, .roll58) .p-amount b { font-size: 1.9em; }
+:is(.roll80, .roll58) th, :is(.roll80, .roll58) td { padding: 2px 0; }
+:is(.roll80, .roll58) td + td, :is(.roll80, .roll58) th + th { padding-left: 2mm; }
+:is(.roll80, .roll58) .p-kv th { width: 40%; color: #000; font-weight: 400; }
+:is(.roll80, .roll58) .p-kv tr + tr > * { border-top: 0; }
+:is(.roll80, .roll58) .p-tbl { border-top: 1px dashed #000; }
+:is(.roll80, .roll58) .p-tbl thead th { font-size: .9em; color: #000; border-bottom: 1px dashed #000; }
+:is(.roll80, .roll58) .p-tbl tbody td { border: 0; }
+:is(.roll80, .roll58) .p-tbl tfoot td { border-top: 1px dashed #000; }
+:is(.roll80, .roll58) small { color: #000; }
+:is(.roll80, .roll58) .p-signs { grid-template-columns: 1fr; gap: 11mm; margin-top: 12mm; }
+:is(.roll80, .roll58) .p-foot { margin-top: 8mm; border-top: 1px dashed #000; color: #000; font-size: .85em; }
+
+@media print {
+  body.printing { background: #fff !important; margin: 0; }
+  body.printing > *:not(#print-root) { display: none !important; }
+  body.printing #print-root { display: block !important; }
+}
